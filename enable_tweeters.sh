@@ -48,6 +48,15 @@ done
 echo 0 > /sys/module/snd_hda_intel/parameters/power_save 2>/dev/null || true
 echo 0 > /sys/module/snd_soc_sof_hda_dsp/parameters/power_save 2>/dev/null || true
 
+# 1b. Realtek ALC256 HDA Codec (ehdaudio*D0) runtime-suspend'i kapat
+# SOF (snd_soc_hdac_hda) altında codec 1000ms boşta kalınca uykuya dalıp
+# uyanırken Node 0x1b bağlantısını tekrar 0x02* (Tiz DAC) hattına sıfırlar!
+for hda_dev in /sys/bus/hdaudio/devices/*; do
+    if [ -f "$hda_dev/vendor_id" ] && grep -qi "0x10ec0256" "$hda_dev/vendor_id" 2>/dev/null; then
+        echo on > "$hda_dev/power/control" 2>/dev/null || true
+    fi
+done
+
 # 2. Mevcut kullanıcı ses seviyesini (Speaker) oku; 0 ise varsayılan 70 (%61) kullan
 # Böylece kullanıcının KDE ses çubuğundan ayarladığı ses seviyesi asla sıfırlanmaz!
 SPK_STEP="$(amixer -c "$CARD" sget 'Speaker' 2>/dev/null | awk '/Front Left: Playback/ {print $4; exit}')"

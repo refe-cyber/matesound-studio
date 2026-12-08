@@ -53,6 +53,12 @@ Huawei MateBook X Pro'da fiziksel olarak **4 adet hoparlör** ve Realtek ALC256 
   - `DeviceWatcher.probe()` içindeki otomatik geçiş (hotplug) listesinden **HDMI monitörler (`kind == "hdmi"`)** ve **Dock (`dock`)** uyanmaları hariç tutuldu.
   - Kulaklık (3.5mm), Bluetooth veya Jabra/USB kulaklık taktığınızda otomatik geçer; ancak ekran/monitör açılıp kapandığında ses **PC Hoparlörü (MateBook 4'lü Quad)** üzerinde sabit kalır (HDMI sadece sağ tık menüsünden elle seçilirse devreye girer).
 
+#### Sorun 6: Sesin İlk 5–10 Saniye Bozuk/Tek Taraf Başlayıp Sonradan Düzelmesi (SOF ehdaudio0D0 Runtime Suspend)
+- **Neden:** Intel SOF (`snd_soc_hdac_hda`) altında `/sys/bus/hdaudio/devices/ehdaudio0D0/power/control` varsayılan olarak `auto` (`autosuspend_delay_ms = 1000`) değerindedir. Sadece PCI köprüsü (`0000:00:1f.3`) için `power/control=on` yazmak veya `snd_hda_intel.power_save=0` ayarlamak `ehdaudio0D0` aygıtının kendi runtime suspend'ini kapatmaz. Ses 5 saniyeden uzun süre boşta kaldığında WirePlumber çıkışı askıya alır, 1 saniye sonra `ehdaudio0D0` uykuya dalar ve tekrar uyandığında `snd_hda_codec_alc269` sürücüsü önbellekteki regmap'i yükleyerek `Node 0x1b` (Alt Bas) bağlantısını tekrar `0x02*` (Tiz DAC) hattına sıfırlar. Bu yüzden ses bozuk/tek taraflı başlar, 5–10 saniye sonra `main.py` arka planda `pkexec enable_tweeters.sh` çalıştırıp `0x1b`'yi `0x03*`'e çekince sonradan düzelir (ve boşta iken her 10–15 saniyede bir `pkexec` döngüsüne girer).
+- **Çözüm:**
+  - `enable_tweeters.sh` içine `/sys/bus/hdaudio/devices/*` taraması eklendi (`vendor_id == 0x10ec0256` için `power/control` değerini `on` yapar).
+  - Kalıcılık için `/etc/udev/rules.d/92-matesound-pm.rules` udev kuralı eklendi ve `/usr/lib/systemd/system-sleep/nahimic-pins` uyanma kancasına `sleep 1` gecikmesi konuldu.
+
 ---
 
 ## 2. ⚡ Donanım `hda-verb` Komutları Sözlüğü
@@ -119,6 +125,7 @@ PipeWire `libpipewire-module-filter-chain` modülü üzerinde çalışan `matebo
 | `/etc/systemd/system/nahimic-pins.service` | Bilgisayar açılışında (boot) pinleri şifresiz otomatik uyandıran servis |
 | `/usr/lib/systemd/system-sleep/nahimic-pins` | Uyku modundan (suspend/resume) uyanınca pinleri otomatik uyandıran kanca |
 | `/etc/polkit-1/rules.d/49-nahimic.rules` | Arayüzden "Pinleri Uyandır" veya Auto-Heal çağrıldığında şifre sormayan Polkit kuralı |
+| `/etc/udev/rules.d/92-matesound-pm.rules` | Realtek ALC256 (`0x10ec0256`) `hdaudio` aygıtının runtime suspend'e girmesini engelleyen udev kuralı |
 | `/lib/firmware/hda-jack-retask.fw` | ALC256 `Pin 0x14` (`0x90170111`) ve `Pin 0x1b` (`0x90170110`) çekirdek firmware yaması |
 | `/etc/modprobe.d/hda-jack-retask.conf` | `snd_soc_hdac_hda` ve `snd-hda-intel` modül parametreleri |
 | `~/.config/pipewire/pipewire.conf.d/matebook-nahimic.conf` | PipeWire gerçek zamanlı Crossover & EQ DSP modülü |

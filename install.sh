@@ -23,7 +23,8 @@ HELPER_DIR=/usr/local/libexec/nahimic
 if [ "${1:-}" = "--uninstall" ]; then
     $SUDO systemctl disable --now nahimic-pins.service 2>/dev/null || true
     $SUDO rm -rf "$APP" "$HELPER_DIR" /usr/share/polkit-1/actions/org.nahimic.reinit.policy /etc/polkit-1/rules.d/49-nahimic.rules
-    $SUDO rm -f /etc/systemd/system/nahimic-pins.service /usr/lib/systemd/system-sleep/nahimic-pins
+    $SUDO rm -f /etc/systemd/system/nahimic-pins.service /usr/lib/systemd/system-sleep/nahimic-pins /etc/udev/rules.d/92-matesound-pm.rules
+    $SUDO udevadm control --reload-rules 2>/dev/null || true
     $SUDO rm -f /usr/share/applications/matebook-nahimic.desktop /usr/share/applications/matesound.desktop /usr/local/bin/nahimic /usr/local/bin/matesound
     echo "Kaldırıldı / Uninstalled."; exit 0
 fi
@@ -130,10 +131,17 @@ $SUDO systemctl enable nahimic-pins.service || true
 $SUDO install -d -m 755 /usr/lib/systemd/system-sleep
 $SUDO tee /usr/lib/systemd/system-sleep/nahimic-pins >/dev/null <<EOF
 #!/bin/sh
-[ "\$1" = post ] && $HELPER_DIR/enable_tweeters.sh >/dev/null 2>&1 &
+[ "\$1" = post ] && (sleep 1; $HELPER_DIR/enable_tweeters.sh) >/dev/null 2>&1 &
 exit 0
 EOF
 $SUDO chmod 755 /usr/lib/systemd/system-sleep/nahimic-pins
+
+# 4c) Udev kuralı: Realtek ALC256 (0x10ec0256) hdaudio codec'i runtime-suspend'e girmesin
+$SUDO install -d -m 755 /etc/udev/rules.d
+$SUDO tee /etc/udev/rules.d/92-matesound-pm.rules >/dev/null <<'EOF'
+ACTION=="add|change", SUBSYSTEM=="hdaudio", ATTR{vendor_id}=="0x10ec0256", ATTR{power/control}="on"
+EOF
+$SUDO udevadm control --reload-rules 2>/dev/null || true
 
 # 5) Kullanıcı otomatik başlatma (tepsiye küçük başlar)
 $RUN_AS mkdir -p "$REAL_HOME/.config/autostart"
